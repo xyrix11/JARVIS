@@ -19,7 +19,7 @@ const NAV: [Page, string, ReactNode][] = [
   ["research", "Research", <Search size={20} />], ["create", "Create", <Code2 size={20} />], ["pc", "PC Control", <Monitor size={20} />],
   ["memory", "Memory", <Database size={20} />], ["tasks", "Tasks", <CheckSquare size={20} />], ["settings", "Settings", <Cog size={20} />],
 ];
-const PAGES: Record<Page, () => JSX.Element> = { home: Home, chat: Chat, models: Models, research: Research, create: Create, pc: PcControl, memory: Memory, tasks: Tasks, settings: Settings };
+const PAGES: Record<Page, () => JSX.Element | null> = { home: Home, chat: Chat, models: Models, research: Research, create: Create, pc: PcControl, memory: Memory, tasks: Tasks, settings: Settings };
 
 const win = () => { try { return getCurrentWindow(); } catch { return null; } };
 
