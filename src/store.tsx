@@ -2,10 +2,10 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, u
 import * as api from "./api";
 import { speak, Voice, VState } from "./voice";
 
-export type Page = "home" | "chat" | "models" | "research" | "create" | "pc" | "phone" | "memory" | "tasks" | "settings";
+export type Page = "home" | "chat" | "models" | "research" | "create" | "pc" | "memory" | "tasks" | "settings";
 export type Mode = "chat" | "research" | "create" | "pc";
 export interface Step { name: string; detail: string; state: "run" | "ok" | "fail" }
-export interface Msg { id: string; role: "user" | "assistant"; text: string; steps: Step[]; status?: string; error?: boolean }
+export interface Msg { id: string; role: "user" | "assistant"; text: string; steps: Step[]; files: api.FileRef[]; status?: string; error?: boolean }
 export interface Approval { id: string; tool: string; args: Record<string, unknown>; category: string }
 
 interface AppCtx {
@@ -55,7 +55,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const id = crypto.randomUUID();
     const history = R.current.msgs[mode].filter((m) => m.text && !m.error).slice(-12).map((m) => ({ role: m.role, content: m.text }));
     const patch = (fn: (m: Msg) => Msg) => setMsgs((p) => ({ ...p, [mode]: p[mode].map((m) => (m.id === id ? fn(m) : m)) }));
-    setMsgs((p) => ({ ...p, [mode]: [...p[mode], { id: id + "u", role: "user", text, steps: [] }, { id, role: "assistant", text: "", steps: [], status: "Thinking…" }] }));
+    setMsgs((p) => ({ ...p, [mode]: [...p[mode], { id: id + "u", role: "user", text, steps: [], files: [] }, { id, role: "assistant", text: "", steps: [], files: [], status: "Thinking…" }] }));
     setBusy(true);
     try {
       await api.streamChat({ message: text, history, mode, team: R.current.team }, (e) => {
@@ -67,6 +67,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             for (let i = steps.length - 1; i >= 0; i--) if (steps[i].state === "run") { steps[i] = { ...steps[i], state: e.ok ? "ok" : "fail" }; break; }
             return { ...m, steps };
           });
+        else if (e.type === "file") patch((m) => ({ ...m, files: [...m.files, { name: e.name, path: e.path, kind: e.kind, size: e.size }] }));
         else if (e.type === "approval") setApproval(e);
         else if (e.type === "final") {
           patch((m) => ({ ...m, text: e.text, status: undefined }));

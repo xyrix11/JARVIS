@@ -4,7 +4,7 @@ export type Perm = "allow" | "ask" | "deny";
 export interface Settings {
   user_title: string; humour: number; primary: string;
   models: Record<string, string>; permissions: Record<string, Perm>;
-  wake_word: boolean; speak: boolean; workspace: string;
+  wake_word: boolean; speak: boolean; workspace: string; core_notes: string;
 }
 export interface ProviderInfo { id: string; name: string; connected: boolean; masked: string; model: string }
 export interface MemoryItem { id: number; text: string; created: number }
@@ -14,6 +14,7 @@ export type ChatEvent =
   | { type: "status"; text: string }
   | { type: "tool"; name: string; args: Record<string, unknown> }
   | { type: "tool_result"; name: string; ok: boolean }
+  | { type: "file"; name: string; path: string; kind: FileRef["kind"]; size: number }
   | { type: "approval"; id: string; tool: string; args: Record<string, unknown>; category: string }
   | { type: "final"; text: string }
   | { type: "error"; text: string };
@@ -58,22 +59,18 @@ export const getAudit = () => req<AuditItem[]>("/audit");
 export const pcAction = (tool: string, args: Record<string, unknown>) => req<{ result: string }>("/pc/action", "POST", { tool, args });
 export const openExternal = (url: string) => pcAction("open_url", { url });
 
-export interface PhoneCfg {
-  twilio_sid: string; twilio_number: string; owner_number: string; email_user: string; email_host: string;
-  voice: string; language: string; watch_email: boolean; autostart: boolean;
-}
-export interface PhoneInfo {
-  cfg: PhoneCfg; has: { twilio_token: boolean; phone_pin: boolean; email_pw: boolean };
-  status: { running: boolean; public_url: string; error: string };
-}
-export const phone = {
-  get: () => req<PhoneInfo>("/phone/config"),
-  save: (b: PhoneCfg & { twilio_token: string; phone_pin: string; email_pw: string }) => req<PhoneInfo>("/phone/config", "PUT", b),
-  start: () => req<PhoneInfo["status"]>("/phone/start", "POST"),
-  stop: () => req<PhoneInfo["status"]>("/phone/stop", "POST"),
-  callMe: (message?: string) => req<{ result: string }>("/phone/callme", "POST", { message }),
-  testEmail: () => req<{ result: string }>("/email/test", "POST"),
+export interface FileRef { name: string; path: string; kind: "image" | "html" | "doc" | "code" | "other"; size: number }
+export const email = {
+  get: () => req<{ user: string; host: string; has_password: boolean }>("/email/config"),
+  save: (b: { user: string; host: string; password: string }) => req<{ user: string; host: string; has_password: boolean }>("/email/config", "PUT", b),
+  test: () => req<{ result: string }>("/email/test", "POST"),
 };
+export async function fileBlobUrl(path: string): Promise<string> {
+  const r = await fetch(`${base}/file?path=${encodeURIComponent(path)}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!r.ok) throw new Error("no preview");
+  return URL.createObjectURL(await r.blob());
+}
+export const fileText = (path: string) => req<{ text: string }>(`/file/text?path=${encodeURIComponent(path)}`);
 
 export const memory = {
   list: () => req<MemoryItem[]>("/memory"),

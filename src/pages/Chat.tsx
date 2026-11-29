@@ -3,8 +3,7 @@ import ChatView from "../components/ChatView";
 export default function Chat() {
   return (
     <div className="page">
-      <h2>Chat</h2>
-      <ChatView mode="chat" suggestions={["What's on my task list?", "Open YouTube and find a lo-fi playlist", "Remember that I prefer dark mode in every app", "Give me a witty pep talk"]} />
+      <ChatView mode="chat" suggestions={["Open ChatGPT and create an image of a neon city", "Lock my laptop", "Turn the volume up", "Remember that I prefer short answers"]} />
     </div>
   );
 }

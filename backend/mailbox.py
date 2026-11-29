@@ -12,12 +12,12 @@ def _dec(v):
 
 
 def _conn():
-    c = core.get_settings()["phone"]
+    c = core.get_settings()["email"]
     pw = core.get_key("email_pw")
-    if not (c["email_user"] and pw):
-        raise RuntimeError("Email isn't set up yet. Open the Phone page and add your email address and app password.")
-    M = imaplib.IMAP4_SSL(c["email_host"], timeout=30)
-    M.login(c["email_user"], pw)
+    if not (c["user"] and pw):
+        raise RuntimeError("Email isn't set up yet. Open Settings and add your email address and app password.")
+    M = imaplib.IMAP4_SSL(c["host"], timeout=30)
+    M.login(c["user"], pw)
     M.select("INBOX", readonly=True)
     return M
 

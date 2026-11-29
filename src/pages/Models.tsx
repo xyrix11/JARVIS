@@ -23,9 +23,8 @@ export default function Models() {
   };
 
   return (
-    <div className="page">
-      <h2>AI Models</h2>
-      <p className="dim">Keys are stored in your operating system's credential vault (Windows Credential Manager), never in files. The JARVIS Brain leads; with two or more models connected, Team mode lets them draft, review and merge together.</p>
+    <div className="page scroll">
+      <header className="page-head"><h2>AI Models</h2><p>Keys are stored in your operating system's credential vault (Windows Credential Manager), never in files. The JARVIS Brain leads; with two or more models connected, Team mode lets them draft, review and merge together.</p></header>
       <div className="grid">
         {models.map((m) => (
           <section className="panel model-card" key={m.id}>

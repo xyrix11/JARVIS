@@ -9,9 +9,8 @@ export default function Tasks() {
   useEffect(() => { load(); const t = setInterval(load, 4000); return () => clearInterval(t); }, []);
   const add = async () => { if (text.trim()) { await api.tasks.add(text.trim()); setText(""); load(); } };
   return (
-    <div className="page">
-      <h2>Tasks</h2>
-      <p className="dim">Ask JARVIS to “add a task…” by voice or chat, or add them here.</p>
+    <div className="page scroll">
+      <header className="page-head"><h2>Tasks</h2><p>Ask JARVIS to “add a task…” by voice or chat, or add them here.</p></header>
       <div className="row"><input className="input" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="New task" /><button className="btn" onClick={add}>Add task</button></div>
       <div className="list">
         {items.map((i) => (

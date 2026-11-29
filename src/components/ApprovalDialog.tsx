@@ -1,7 +1,7 @@
 import { ShieldAlert } from "lucide-react";
 import { useApp } from "../store";
 
-const LABEL: Record<string, string> = { files_read: "read or open files", files_write: "write files", shell: "run a command", open_app: "launch an app", open_url: "open a link" };
+const LABEL: Record<string, string> = { files_read: "read or open files", files_write: "write files", shell: "run a command", open_app: "launch an app", open_url: "open a link", power: "change the power state of this PC", input: "use your keyboard or mouse", system: "control system settings" };
 
 export default function ApprovalDialog() {
   const { approval, answerApproval } = useApp();

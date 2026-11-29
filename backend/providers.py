@@ -1,4 +1,5 @@
 """Thin REST clients for OpenAI, Anthropic and Google Gemini (no SDKs needed)."""
+import re
 import httpx
 import core
 
@@ -10,6 +11,28 @@ class ProviderError(Exception):
 # Providers that speak the OpenAI chat format
 COMPAT = {"openai": "https://api.openai.com/v1", "groq": "https://api.groq.com/openai/v1",
           "openrouter": "https://openrouter.ai/api/v1", "mistral": "https://api.mistral.ai/v1"}
+
+
+PREFER = {"groq": ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+          "openrouter": ["openrouter/free"], "mistral": ["mistral-small-latest", "mistral-large-latest"],
+          "openai": ["gpt-4o", "gpt-4o-mini"]}
+SKIP = re.compile(r"whisper|guard|orpheus|tts|embed|moderation|safeguard|rerank|image|dall|transcribe|audio", re.I)
+
+
+async def _working_model(h, provider, key):
+    """Ask the provider which models exist right now and pick a sensible one."""
+    if provider == "openrouter":
+        return "openrouter/free"
+    try:
+        r = await h.get(COMPAT[provider] + "/models", headers={"Authorization": f"Bearer {key}"})
+        ids = [m["id"] for m in r.json().get("data", [])]
+    except Exception:
+        return None
+    for p in PREFER.get(provider, []):
+        if p in ids:
+            return p
+    usable = [i for i in ids if not SKIP.search(i)]
+    return usable[0] if usable else None
 
 
 def connected():
@@ -43,9 +66,15 @@ async def chat(provider, messages, system="", model=None, max_tokens=4096):
     async with httpx.AsyncClient(timeout=180) as h:
         try:
             if provider in COMPAT:
-                r = await h.post(f"{COMPAT[provider]}/chat/completions",
-                                 headers={"Authorization": f"Bearer {key}"},
-                                 json={"model": model, "messages": [{"role": "system", "content": system}] + msgs})
+                def _post(mdl):
+                    return h.post(f"{COMPAT[provider]}/chat/completions", headers={"Authorization": f"Bearer {key}"},
+                                  json={"model": mdl, "messages": [{"role": "system", "content": system}] + msgs})
+                r = await _post(model)
+                if r.status_code in (400, 404) and "model" in r.text.lower():  # outdated model name: self-heal once
+                    new = await _working_model(h, provider, key)
+                    if new and new != model:
+                        core.save_settings({"models": {provider: new}})
+                        r = await _post(new)
                 return _ok(r)["choices"][0]["message"]["content"] or ""
             if provider == "anthropic":
                 r = await h.post("https://api.anthropic.com/v1/messages",

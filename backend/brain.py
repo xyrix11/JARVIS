@@ -11,7 +11,6 @@ MODE_HINTS = {
     "chat": "",
     "research": "RESEARCH MODE: run several web_search calls and fetch_url on the best sources, cross-check them, then answer with a structured, cited summary (markdown links).",
     "create": "CREATE MODE: build real deliverables. Use create_files for websites/apps/code, create_document for Word docs, generate_image for images. When finished, say where the files are and offer to open them.",
-    "phone": "PHONE CALL: your reply is spoken aloud over a phone line. Answer in at most three short plain sentences: no markdown, lists or links. For email use check_email, and read_email only when asked, then summarise out loud. The caller is the verified owner.",
     "pc": "PC CONTROL MODE: carry out the user's request on their computer using the PC tools. Be brief and confirm what you did.",
 }
 
@@ -39,6 +38,15 @@ RULES
 - Prefer the least powerful tool that does the job. Never request destructive commands.
 {MODE_HINTS.get(mode, '')}
 {"TEAM MODE: for any substantial writing, code, design or analysis task, call collaborate first, then deliver or save its result." if team else ""}
+
+CAPABILITIES AND HABITS
+- Files you create (code, documents, images, screenshots) appear in the chat automatically as cards. Say what you made; do not paste long file contents.
+- Images: use generate_image (it shows in the chat). If the user says to do it in ChatGPT, use ask_chatgpt instead.
+- Shutdown, restart, sleep, lock, sign-out: use the power tool. Tell the user a shutdown or restart takes 20 seconds and can be cancelled.
+- Volume, media keys, screenshots, closing and listing programs: use the system tools. Keyboard and mouse: type_text, press_keys, click.
+
+CORE NOTES FROM THE USER (always follow these):
+{(s.get('core_notes') or '').strip() or '(none yet)'}
 
 WHAT YOU REMEMBER ABOUT THE USER:
 {memtxt}"""
