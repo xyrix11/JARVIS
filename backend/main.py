@@ -1,11 +1,11 @@
 """JARVIS backend: local FastAPI server, bound to 127.0.0.1 and protected by a per-launch bearer token."""
-import argparse, asyncio, json, os, secrets, threading, time
+import argparse, asyncio, json, os, re, secrets, threading, time
 import psutil, uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-import brain, core, providers, tools
+import brain, core, mailbox, phone, providers, tools
 
 PORT = int(os.getenv("JARVIS_PORT", 8765))
 TOKEN = os.getenv("JARVIS_TOKEN", "dev-token")
@@ -159,6 +159,71 @@ def task_toggle(i: int, body: dict): core.q("update tasks set done=? where id=?"
 
 @app.delete("/tasks/{i}", dependencies=A)
 def task_del(i: int): core.q("delete from tasks where id=?", (i,)); return {"ok": True}
+
+
+# ---- phone & email ----
+class PhoneCfg(BaseModel):
+    twilio_sid: str = ""; twilio_number: str = ""; owner_number: str = ""; email_user: str = ""; email_host: str = "imap.gmail.com"
+    voice: str = "Polly.Brian-Neural"; language: str = "en-IN"; watch_email: bool = False; autostart: bool = False
+    twilio_token: str = ""; phone_pin: str = ""; email_pw: str = ""
+
+
+def _phone_view():
+    return {"cfg": core.get_settings()["phone"],
+            "has": {k: bool(core.get_key(k)) for k in ("twilio_token", "phone_pin", "email_pw")},
+            "status": phone.status()}
+
+
+@app.get("/phone/config", dependencies=A)
+def phone_get(): return _phone_view()
+
+
+@app.put("/phone/config", dependencies=A)
+def phone_put(c: PhoneCfg):
+    d = c.model_dump()
+    sec = {k: d.pop(k) for k in ("twilio_token", "phone_pin", "email_pw")}
+    if sec["phone_pin"] and not re.fullmatch(r"\d{4,8}", sec["phone_pin"].strip()):
+        raise HTTPException(400, "The PIN must be 4 to 8 digits.")
+    for k, v in sec.items():
+        if v.strip(): core.set_key(k, v)
+    d["twilio_number"], d["owner_number"] = phone.norm(d["twilio_number"]), phone.norm(d["owner_number"])
+    core.save_settings({"phone": d})
+    return _phone_view()
+
+
+@app.post("/phone/start", dependencies=A)
+async def phone_start():
+    try: await phone.start()
+    except Exception as e:
+        phone.STATE["error"] = str(e)
+        raise HTTPException(400, str(e))
+    return phone.status()
+
+
+@app.post("/phone/stop", dependencies=A)
+async def phone_stop():
+    await phone.stop(); return phone.status()
+
+
+@app.post("/phone/callme", dependencies=A)
+async def phone_callme(body: dict):
+    try: return {"result": await phone.place_call(body.get("message") or "This is a test call from JARVIS. All systems are online.")}
+    except Exception as e: raise HTTPException(400, str(e))
+
+
+@app.post("/email/test", dependencies=A)
+async def email_test():
+    try: return {"result": await asyncio.to_thread(tools.REGISTRY["check_email"]["fn"], None)}
+    except Exception as e: raise HTTPException(400, f"{type(e).__name__}: {e}")
+
+
+@app.on_event("startup")
+async def _autostart():
+    if core.get_settings()["phone"].get("autostart"):
+        async def go():
+            try: await phone.start()
+            except Exception as e: phone.STATE["error"] = str(e)
+        asyncio.create_task(go())
 
 
 def watch_parent(pid):

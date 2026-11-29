@@ -2,7 +2,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, u
 import * as api from "./api";
 import { speak, Voice, VState } from "./voice";
 
-export type Page = "home" | "chat" | "models" | "research" | "create" | "pc" | "memory" | "tasks" | "settings";
+export type Page = "home" | "chat" | "models" | "research" | "create" | "pc" | "phone" | "memory" | "tasks" | "settings";
 export type Mode = "chat" | "research" | "create" | "pc";
 export interface Step { name: string; detail: string; state: "run" | "ok" | "fail" }
 export interface Msg { id: string; role: "user" | "assistant"; text: string; steps: Step[]; status?: string; error?: boolean }

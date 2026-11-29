@@ -38,7 +38,12 @@ const headers = () => ({ "Content-Type": "application/json", Authorization: `Bea
 
 async function req<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const r = await fetch(base + path, { method, headers: headers(), body: body === undefined ? undefined : JSON.stringify(body) });
-  if (!r.ok) throw new Error((await r.text()) || r.statusText);
+  if (!r.ok) {
+    const t = await r.text();
+    let msg = t || r.statusText;
+    try { const d = JSON.parse(t).detail; if (typeof d === "string") msg = d; } catch { /* plain text */ }
+    throw new Error(msg);
+  }
   return r.json();
 }
 
@@ -52,6 +57,23 @@ export const getSystem = () => req<{ cpu: number; mem_used: number; mem_total: n
 export const getAudit = () => req<AuditItem[]>("/audit");
 export const pcAction = (tool: string, args: Record<string, unknown>) => req<{ result: string }>("/pc/action", "POST", { tool, args });
 export const openExternal = (url: string) => pcAction("open_url", { url });
+
+export interface PhoneCfg {
+  twilio_sid: string; twilio_number: string; owner_number: string; email_user: string; email_host: string;
+  voice: string; language: string; watch_email: boolean; autostart: boolean;
+}
+export interface PhoneInfo {
+  cfg: PhoneCfg; has: { twilio_token: boolean; phone_pin: boolean; email_pw: boolean };
+  status: { running: boolean; public_url: string; error: string };
+}
+export const phone = {
+  get: () => req<PhoneInfo>("/phone/config"),
+  save: (b: PhoneCfg & { twilio_token: string; phone_pin: string; email_pw: string }) => req<PhoneInfo>("/phone/config", "PUT", b),
+  start: () => req<PhoneInfo["status"]>("/phone/start", "POST"),
+  stop: () => req<PhoneInfo["status"]>("/phone/stop", "POST"),
+  callMe: (message?: string) => req<{ result: string }>("/phone/callme", "POST", { message }),
+  testEmail: () => req<{ result: string }>("/email/test", "POST"),
+};
 
 export const memory = {
   list: () => req<MemoryItem[]>("/memory"),

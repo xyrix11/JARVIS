@@ -2,7 +2,8 @@ import { useState } from "react";
 import * as api from "../api";
 import { useApp } from "../store";
 
-const HINT: Record<string, string> = { openai: "platform.openai.com/api-keys", anthropic: "console.anthropic.com/settings/keys", google: "aistudio.google.com/apikey" };
+const HINT: Record<string, string> = { openai: "platform.openai.com/api-keys", anthropic: "console.anthropic.com/settings/keys", google: "aistudio.google.com/apikey",
+  groq: "console.groq.com/keys", openrouter: "openrouter.ai/keys", mistral: "console.mistral.ai/api-keys" };
 
 export default function Models() {
   const { models, refreshModels, settings, saveSettings } = useApp();

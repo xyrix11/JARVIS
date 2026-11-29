@@ -7,6 +7,11 @@ class ProviderError(Exception):
     pass
 
 
+# Providers that speak the OpenAI chat format
+COMPAT = {"openai": "https://api.openai.com/v1", "groq": "https://api.groq.com/openai/v1",
+          "openrouter": "https://openrouter.ai/api/v1", "mistral": "https://api.mistral.ai/v1"}
+
+
 def connected():
     return [p for p in core.PROVIDERS if core.get_key(p)]
 
@@ -37,8 +42,8 @@ async def chat(provider, messages, system="", model=None, max_tokens=4096):
     msgs = _norm(messages)
     async with httpx.AsyncClient(timeout=180) as h:
         try:
-            if provider == "openai":
-                r = await h.post("https://api.openai.com/v1/chat/completions",
+            if provider in COMPAT:
+                r = await h.post(f"{COMPAT[provider]}/chat/completions",
                                  headers={"Authorization": f"Bearer {key}"},
                                  json={"model": model, "messages": [{"role": "system", "content": system}] + msgs})
                 return _ok(r)["choices"][0]["message"]["content"] or ""
@@ -59,6 +64,16 @@ async def chat(provider, messages, system="", model=None, max_tokens=4096):
 
 
 async def test(provider):
+    if provider in COMPAT:  # validate the key itself, so a wrong model name can't cause a false "rejected"
+        path = "/key" if provider == "openrouter" else "/models"
+        try:
+            async with httpx.AsyncClient(timeout=30) as h:
+                r = await h.get(COMPAT[provider] + path, headers={"Authorization": f"Bearer {core.get_key(provider)}"})
+            if r.status_code >= 400:
+                return False, f"API error {r.status_code}: {r.text[:300]}"
+            return True, ""
+        except httpx.HTTPError as e:
+            return False, f"Network error: {e}"
     try:
         await chat(provider, [{"role": "user", "content": "Reply with the single word OK."}], max_tokens=16)
         return True, ""

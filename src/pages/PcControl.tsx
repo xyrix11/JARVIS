@@ -10,6 +10,8 @@ const PERMS: [string, string, string][] = [
   ["files_write", "Write files anywhere", "Outside the JARVIS workspace"],
   ["shell", "Run shell commands", "PowerShell, 45 s limit, destructive patterns blocked"],
   ["create", "Create in workspace", "Projects, documents, images"],
+  ["email", "Read my email", "Check and read messages (read-only)"],
+  ["phone", "Phone me", "Place calls to your mobile"],
   ["web", "Internet & memory", "Search, fetch pages, remember, tasks"],
 ];
 

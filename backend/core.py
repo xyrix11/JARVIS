@@ -7,17 +7,22 @@ APP_DIR = Path(os.getenv("APPDATA") or Path.home() / ".config") / "JARVIS"
 APP_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = APP_DIR / "jarvis.db"
 SERVICE = "JARVIS"
-PROVIDERS = {"openai": "ChatGPT", "anthropic": "Claude", "google": "Gemini"}
+PROVIDERS = {"openai": "ChatGPT", "anthropic": "Claude", "google": "Gemini",
+             "groq": "Groq", "openrouter": "OpenRouter", "mistral": "Mistral"}
 
 DEFAULT_SETTINGS = {
     "user_title": "Sir",
     "humour": 2,
     "primary": "anthropic",
-    "models": {"openai": "gpt-4o", "anthropic": "claude-sonnet-5-5", "google": "gemini-2.5-flash"},
+    "models": {"openai": "gpt-4o", "anthropic": "claude-sonnet-5-5", "google": "gemini-2.5-flash",
+               "groq": "llama-3.3-70b-versatile", "openrouter": "meta-llama/llama-3.3-70b-instruct:free",
+               "mistral": "mistral-small-latest"},
     "permissions": {  # allow | ask | deny
         "web": "allow", "open_url": "allow", "open_app": "allow",
-        "files_read": "ask", "files_write": "ask", "shell": "ask", "create": "allow",
+        "files_read": "ask", "files_write": "ask", "shell": "ask", "create": "allow", "email": "allow", "phone": "allow",
     },
+    "phone": {"twilio_sid": "", "twilio_number": "", "owner_number": "", "voice": "Polly.Brian-Neural", "language": "en-IN",
+              "email_user": "", "email_host": "imap.gmail.com", "watch_email": False, "autostart": False},
     "wake_word": True,
     "speak": True,
     "workspace": str(Path.home() / "JARVIS"),

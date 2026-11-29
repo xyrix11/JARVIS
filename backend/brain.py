@@ -11,6 +11,7 @@ MODE_HINTS = {
     "chat": "",
     "research": "RESEARCH MODE: run several web_search calls and fetch_url on the best sources, cross-check them, then answer with a structured, cited summary (markdown links).",
     "create": "CREATE MODE: build real deliverables. Use create_files for websites/apps/code, create_document for Word docs, generate_image for images. When finished, say where the files are and offer to open them.",
+    "phone": "PHONE CALL: your reply is spoken aloud over a phone line. Answer in at most three short plain sentences: no markdown, lists or links. For email use check_email, and read_email only when asked, then summarise out loud. The caller is the verified owner.",
     "pc": "PC CONTROL MODE: carry out the user's request on their computer using the PC tools. Be brief and confirm what you did.",
 }
 

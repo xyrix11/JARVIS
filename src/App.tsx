@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { CheckSquare, Code2, Database, Home as HomeIcon, Layers, MessageSquare, Minus, Monitor, Search, Settings as Cog, Square, X } from "lucide-react";
+import { CheckSquare, Code2, Database, Home as HomeIcon, Layers, MessageSquare, Minus, Monitor, Phone as PhoneIcon, Search, Settings as Cog, Square, X } from "lucide-react";
 import { AppProvider, Page, useApp } from "./store";
 import ApprovalDialog from "./components/ApprovalDialog";
 import ArcReactor from "./components/ArcReactor";
@@ -11,15 +11,16 @@ import Research from "./pages/Research";
 import Create from "./pages/Create";
 import PcControl from "./pages/PcControl";
 import Memory from "./pages/Memory";
+import PhonePage from "./pages/Phone";
 import Tasks from "./pages/Tasks";
 import Settings from "./pages/Settings";
 
 const NAV: [Page, string, ReactNode][] = [
   ["home", "Home", <HomeIcon size={20} />], ["chat", "Chat", <MessageSquare size={20} />], ["models", "AI Models", <Layers size={20} />],
   ["research", "Research", <Search size={20} />], ["create", "Create", <Code2 size={20} />], ["pc", "PC Control", <Monitor size={20} />],
-  ["memory", "Memory", <Database size={20} />], ["tasks", "Tasks", <CheckSquare size={20} />], ["settings", "Settings", <Cog size={20} />],
+  ["phone", "Phone", <PhoneIcon size={20} />], ["memory", "Memory", <Database size={20} />], ["tasks", "Tasks", <CheckSquare size={20} />], ["settings", "Settings", <Cog size={20} />],
 ];
-const PAGES: Record<Page, () => JSX.Element | null> = { home: Home, chat: Chat, models: Models, research: Research, create: Create, pc: PcControl, memory: Memory, tasks: Tasks, settings: Settings };
+const PAGES: Record<Page, () => JSX.Element | null> = { home: Home, chat: Chat, models: Models, research: Research, create: Create, pc: PcControl, phone: PhonePage, memory: Memory, tasks: Tasks, settings: Settings };
 
 const win = () => { try { return getCurrentWindow(); } catch { return null; } };
 
