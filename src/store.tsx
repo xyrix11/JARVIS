@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import * as api from "./api";
-import { speak, Voice, VState } from "./voice";
+import { Voice, VState } from "./voice";
 
 export type Page = "home" | "chat" | "models" | "research" | "create" | "pc" | "memory" | "tasks" | "settings";
 export type Mode = "chat" | "research" | "create" | "pc";
@@ -71,7 +71,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         else if (e.type === "approval") setApproval(e);
         else if (e.type === "final") {
           patch((m) => ({ ...m, text: e.text, status: undefined }));
-          if (R.current.settings?.speak) speak(e.text, { onStart: () => voiceRef.current?.mute(true), onEnd: () => voiceRef.current?.mute(false) });
+          if (R.current.settings?.speak) voiceRef.current?.speak(e.text);
         } else if (e.type === "error") patch((m) => ({ ...m, text: e.text, error: true, status: undefined }));
       });
     } catch (err) {
@@ -92,7 +92,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const v = new Voice((t) => { setPage("chat"); sendRef.current("chat", t); }, setVstate, setVoiceNote);
     voiceRef.current = v;
     setVoice(v);
-    if (!v.supported) setVoiceNote("Speech recognition isn't available in this WebView. Typing still works.");
     return () => v.setWake(false);
   }, [ready]);
   useEffect(() => { voice?.setWake(!!settings?.wake_word); }, [voice, settings?.wake_word]);

@@ -59,7 +59,7 @@ export const getAudit = () => req<AuditItem[]>("/audit");
 export const pcAction = (tool: string, args: Record<string, unknown>) => req<{ result: string }>("/pc/action", "POST", { tool, args });
 export const openExternal = (url: string) => pcAction("open_url", { url });
 
-export interface FileRef { name: string; path: string; kind: "image" | "html" | "doc" | "code" | "other"; size: number }
+export interface FileRef { name: string; path: string; kind: "image" | "video" | "audio" | "html" | "doc" | "code" | "other"; size: number }
 export const email = {
   get: () => req<{ user: string; host: string; has_password: boolean }>("/email/config"),
   save: (b: { user: string; host: string; password: string }) => req<{ user: string; host: string; has_password: boolean }>("/email/config", "PUT", b),
@@ -71,6 +71,25 @@ export async function fileBlobUrl(path: string): Promise<string> {
   return URL.createObjectURL(await r.blob());
 }
 export const fileText = (path: string) => req<{ text: string }>(`/file/text?path=${encodeURIComponent(path)}`);
+
+export interface WaCfg { twilio_sid: string; sandbox_number: string; owner_number: string; autostart: boolean }
+export interface WaInfo { cfg: WaCfg; has_token: boolean; status: { running: boolean; error: string } }
+export const whatsapp = {
+  get: () => req<WaInfo>("/whatsapp/config"),
+  save: (b: WaCfg & { twilio_token: string }) => req<WaInfo>("/whatsapp/config", "PUT", b),
+  start: () => req<WaInfo["status"]>("/whatsapp/start", "POST"),
+  stop: () => req<WaInfo["status"]>("/whatsapp/stop", "POST"),
+};
+export interface VoiceEvent { id: number; type: string; text?: string }
+export const voice = {
+  start: () => req<unknown>("/voice/start", "POST"),
+  stop: () => req<unknown>("/voice/stop", "POST"),
+  ptt: () => req<unknown>("/voice/ptt", "POST"),
+  speak: (text: string) => req<unknown>("/voice/speak", "POST", { text }),
+  stopSpeaking: () => req<unknown>("/voice/stop_speaking", "POST"),
+  poll: (after: number) => req<{ state: string; error: string; events: VoiceEvent[] }>(`/voice/poll?after=${after}`),
+};
+export const selfCheck = () => req<{ name: string; ok: boolean; hint: string }[]>("/selfcheck");
 
 export const memory = {
   list: () => req<MemoryItem[]>("/memory"),

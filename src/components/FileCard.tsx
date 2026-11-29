@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FileCode, FileImage, FileText, FolderOpen, Globe, ExternalLink, Eye } from "lucide-react";
+import { FileCode, FileImage, FileText, FolderOpen, Globe, ExternalLink, Eye, Film, Music } from "lucide-react";
 import * as api from "../api";
 
 const fmt = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -19,8 +19,8 @@ export default function FileCard({ f }: { f: api.FileRef }) {
     try { const r = await api.pcAction("open_path", { path }); if (!/^Opened/.test(r.result)) setNote(r.result); } catch (e) { setNote(String((e as Error).message)); }
   };
   const folder = f.path.replace(/[\\/][^\\/]*$/, "");
-  const Icon = f.kind === "image" ? FileImage : f.kind === "html" ? Globe : f.kind === "code" ? FileCode : FileText;
-  const canOpen = f.kind === "image" || f.kind === "html" || f.kind === "doc";
+  const Icon = f.kind === "image" ? FileImage : f.kind === "video" ? Film : f.kind === "audio" ? Music : f.kind === "html" ? Globe : f.kind === "code" ? FileCode : FileText;
+  const canOpen = ["image", "video", "audio", "html", "doc"].includes(f.kind);
   const canPreview = f.kind === "code" || f.kind === "html";
 
   return (

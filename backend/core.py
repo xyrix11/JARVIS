@@ -24,6 +24,7 @@ DEFAULT_SETTINGS = {
     },
     "email": {"user": "", "host": "imap.gmail.com"},
     "core_notes": "",
+    "whatsapp": {"twilio_sid": "", "sandbox_number": "+14155238886", "owner_number": "", "autostart": False},
     "wake_word": True,
     "speak": True,
     "workspace": str(Path.home() / "JARVIS"),

@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
-import brain, core, mailbox, providers, tools
+import brain, core, mailbox, providers, tools, voice as voice_engine, whatsapp
 
 PORT = int(os.getenv("JARVIS_PORT", 8765))
 TOKEN = os.getenv("JARVIS_TOKEN", "dev-token")
@@ -205,6 +205,122 @@ def file_get(path: str): return FileResponse(_in_workspace(path))
 
 @app.get("/file/text", dependencies=A)
 def file_text(path: str): return {"text": _in_workspace(path).read_text(encoding="utf-8", errors="replace")[:6000]}
+
+
+# ---- voice ----
+@app.post("/voice/start", dependencies=A)
+def voice_start():
+    try: voice_engine.VOICE.start()
+    except Exception as e: raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@app.post("/voice/stop", dependencies=A)
+def voice_stop(): voice_engine.VOICE.stop(); return {"ok": True}
+
+
+@app.post("/voice/ptt", dependencies=A)
+def voice_ptt():
+    try: voice_engine.VOICE.ptt()
+    except Exception as e: raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@app.get("/voice/poll", dependencies=A)
+def voice_poll(after: int = 0): return voice_engine.VOICE.poll(after)
+
+
+@app.post("/voice/speak", dependencies=A)
+def voice_speak(r: TextReq): voice_engine.VOICE.speak(r.text); return {"ok": True}
+
+
+@app.post("/voice/stop_speaking", dependencies=A)
+def voice_stop_speaking(): voice_engine.VOICE.stop_speaking(); return {"ok": True}
+
+
+# ---- whatsapp ----
+class WaCfg(BaseModel):
+    twilio_sid: str = ""
+    sandbox_number: str = "+14155238886"
+    owner_number: str = ""
+    autostart: bool = False
+    twilio_token: str = ""
+
+
+def _wa_view():
+    return {"cfg": core.get_settings()["whatsapp"], "has_token": bool(core.get_key("twilio_token")), "status": whatsapp.status()}
+
+
+@app.get("/whatsapp/config", dependencies=A)
+def wa_get(): return _wa_view()
+
+
+@app.put("/whatsapp/config", dependencies=A)
+def wa_put(c: WaCfg):
+    d = c.model_dump()
+    tok = d.pop("twilio_token")
+    if tok.strip(): core.set_key("twilio_token", tok)
+    d["twilio_sid"] = d["twilio_sid"].strip()
+    d["owner_number"], d["sandbox_number"] = whatsapp.norm(d["owner_number"]), whatsapp.norm(d["sandbox_number"])
+    core.save_settings({"whatsapp": d})
+    return _wa_view()
+
+
+@app.post("/whatsapp/start", dependencies=A)
+async def wa_start():
+    try: await whatsapp.start()
+    except Exception as e:
+        whatsapp.STATE["error"] = str(e)
+        raise HTTPException(400, str(e))
+    return whatsapp.status()
+
+
+@app.post("/whatsapp/stop", dependencies=A)
+async def wa_stop(): await whatsapp.stop(); return whatsapp.status()
+
+
+@app.on_event("startup")
+async def _wa_autostart():
+    if core.get_settings()["whatsapp"].get("autostart"):
+        async def go():
+            try: await whatsapp.start()
+            except Exception as e: whatsapp.STATE["error"] = str(e)
+        asyncio.create_task(go())
+
+
+# ---- self-check ----
+def _ps(script):
+    import subprocess
+    try:
+        p = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True, timeout=25,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return p.stdout.strip()
+    except Exception:
+        return ""
+
+
+@app.get("/selfcheck", dependencies=A)
+async def selfcheck():
+    out = []
+    add = lambda name, ok, hint="": out.append({"name": name, "ok": bool(ok), "hint": "" if ok else hint})
+    conn = providers.connected()
+    add("An AI model is connected", conn, "Open AI Models and add an API key.")
+    try:
+        tools.workspace().joinpath(".w").write_text("ok"); add("Workspace folder is writable", True)
+    except Exception:
+        add("Workspace folder is writable", False, "Choose a different workspace folder in Settings.")
+    if os.name == "nt":
+        rec = await asyncio.to_thread(_ps, "Add-Type -AssemblyName System.Speech; [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() | ForEach-Object { $_.Culture.Name }")
+        add("Windows speech recognizer installed (" + (rec.replace(chr(10), ", ") or "none") + ")", rec, "Windows Settings, Time & Language, Speech: add English (United States) and install its speech pack.")
+        vs = await asyncio.to_thread(_ps, "Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name }")
+        add("Spoken voice available (" + (vs.replace(chr(10), ", ") or "none") + ")", vs, "Windows Settings, Time & Language, Speech: add a voice.")
+    add("Groq key (better voice accuracy)", core.get_key("groq"), "Optional: connect Groq in AI Models for more accurate voice commands.")
+    add("Video tools ready (ffmpeg)", tools.ffmpeg_path(download=False), "Optional: it downloads itself the first time you edit a video.")
+    em = core.get_settings()["email"]
+    add("Email configured", em["user"] and core.get_key("email_pw"), "Optional: add it in Settings.")
+    wa = core.get_settings()["whatsapp"]
+    add("WhatsApp set up", wa["twilio_sid"] and wa["owner_number"] and core.get_key("twilio_token"), "Optional: add it in Settings.")
+    return out
 
 
 def watch_parent(pid):

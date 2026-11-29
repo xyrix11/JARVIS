@@ -11,6 +11,7 @@ MODE_HINTS = {
     "chat": "",
     "research": "RESEARCH MODE: run several web_search calls and fetch_url on the best sources, cross-check them, then answer with a structured, cited summary (markdown links).",
     "create": "CREATE MODE: build real deliverables. Use create_files for websites/apps/code, create_document for Word docs, generate_image for images. When finished, say where the files are and offer to open them.",
+    "whatsapp": "WHATSAPP: the user is texting from their phone. Reply briefly in plain text (WhatsApp formatting like *bold* only, no tables or headings). You cannot attach files; say where files were saved. If they sent a photo, video or voice note, its path is in the message.",
     "pc": "PC CONTROL MODE: carry out the user's request on their computer using the PC tools. Be brief and confirm what you did.",
 }
 
@@ -43,6 +44,8 @@ CAPABILITIES AND HABITS
 - Files you create (code, documents, images, screenshots) appear in the chat automatically as cards. Say what you made; do not paste long file contents.
 - Images: use generate_image (it shows in the chat). If the user says to do it in ChatGPT, use ask_chatgpt instead.
 - Shutdown, restart, sleep, lock, sign-out: use the power tool. Tell the user a shutdown or restart takes 20 seconds and can be cancelled.
+- Photos: find_files then edit_image. Videos: find_files then edit_video (trim, compress, resize, speed, mute, extract_audio, to_gif, convert, join).
+- Games: build a complete, polished single-file HTML5 game (canvas + JavaScript in one index.html) with score, restart, keyboard and touch controls, using create_files; the user opens it from the card.
 - Volume, media keys, screenshots, closing and listing programs: use the system tools. Keyboard and mouse: type_text, press_keys, click.
 
 CORE NOTES FROM THE USER (always follow these):

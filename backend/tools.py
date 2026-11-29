@@ -33,7 +33,8 @@ CODE_EXT = {".py", ".js", ".css", ".ts", ".tsx", ".json", ".md", ".txt", ".csv",
 def _fileinfo(p):
     pp = Path(p)
     ext = pp.suffix.lower()
-    kind = ("image" if ext in IMG_EXT else "html" if ext in (".html", ".htm") else
+    kind = ("image" if ext in IMG_EXT else "video" if ext in (".mp4", ".mov", ".mkv", ".webm", ".avi", ".3gp") else
+            "audio" if ext in (".mp3", ".wav", ".ogg", ".m4a") else "html" if ext in (".html", ".htm") else
             "doc" if ext in (".docx", ".pdf", ".xlsx", ".pptx") else "code" if ext in CODE_EXT else "other")
     return {"name": pp.name, "path": str(pp), "kind": kind, "size": pp.stat().st_size if pp.exists() else 0}
 
@@ -523,3 +524,129 @@ def click(ctx, x, y, button="left", double=False):
         u.mouse_event(down, 0, 0, 0, 0)
         u.mouse_event(up, 0, 0, 0, 0)
     return f"Clicked at {x},{y}."
+
+
+# ───────────── find, photo and video editing ─────────────
+@tool("find_files", "files_read", "find_files(query, folder='') - find files whose name contains the text, in Desktop, Downloads, Pictures, Videos, Documents and the workspace (or a given folder)")
+def find_files(ctx, query, folder=""):
+    home = Path.home()
+    roots = [Path(folder).expanduser()] if folder else [home / d for d in ("Desktop", "Downloads", "Pictures", "Videos", "Documents")] + \
+            [home / "OneDrive" / d for d in ("Desktop", "Pictures", "Documents")] + [workspace()]
+    q, hits, t0 = str(query).lower(), [], time.time()
+    for r in roots:
+        if not r.exists(): continue
+        base = len(r.parts)
+        for dp, dn, fn in os.walk(r):
+            if len(Path(dp).parts) - base >= 4: dn[:] = []
+            for f in fn:
+                if q in f.lower():
+                    p = Path(dp) / f
+                    hits.append(f"{p}  ({p.stat().st_size // 1024} KB)")
+            if len(hits) >= 25 or time.time() - t0 > 10: break
+        if len(hits) >= 25 or time.time() - t0 > 10: break
+    return "\n".join(hits) or "No matching files."
+
+
+@tool("edit_image", "files_read", 'edit_image(path, ops) - edit a photo; ops is a list such as [{"op":"resize","width":800},{"op":"grayscale"}]. Ops: resize(width,height), crop(left,top,right,bottom), rotate(degrees clockwise), flip(direction=horizontal|vertical), grayscale, sepia, brightness(factor), contrast(factor), saturation(factor), blur(radius), sharpen, text(content,x,y,size,color), convert(format=png|jpg|webp). Saves a new file; the original is untouched')
+def edit_image(ctx, path, ops):
+    from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
+    src = Path(path).expanduser()
+    if not src.exists(): return "File not found."
+    if isinstance(ops, str): ops = json.loads(ops)
+    if isinstance(ops, dict): ops = [ops]
+    im, ext = ImageOps.exif_transpose(Image.open(src)), src.suffix.lower().lstrip(".") or "png"
+    for o in ops:
+        op = str(o.get("op", "")).lower()
+        if op == "resize":
+            w, h, ratio = o.get("width"), o.get("height"), im.width / im.height
+            w = int(w) if w else round(int(h) * ratio)
+            h = int(h) if h else round(w / ratio)
+            im = im.resize((w, h), Image.LANCZOS)
+        elif op == "crop": im = im.crop((int(o["left"]), int(o["top"]), int(o["right"]), int(o["bottom"])))
+        elif op == "rotate": im = im.rotate(-float(o.get("degrees", 90)), expand=True)
+        elif op == "flip": im = ImageOps.mirror(im) if str(o.get("direction", "horizontal")).startswith("h") else ImageOps.flip(im)
+        elif op == "grayscale": im = ImageOps.grayscale(im).convert("RGB")
+        elif op == "sepia":
+            g = ImageOps.grayscale(im)
+            im = ImageOps.colorize(g, "#1a0f05", "#ffe9c7")
+        elif op in ("brightness", "contrast", "saturation"):
+            cls = {"brightness": ImageEnhance.Brightness, "contrast": ImageEnhance.Contrast, "saturation": ImageEnhance.Color}[op]
+            im = cls(im.convert("RGB")).enhance(float(o.get("factor", 1.2)))
+        elif op == "blur": im = im.filter(ImageFilter.GaussianBlur(float(o.get("radius", 2))))
+        elif op == "sharpen": im = im.filter(ImageFilter.SHARPEN)
+        elif op == "text":
+            im = im.convert("RGBA")
+            size = int(o.get("size", max(20, im.width // 20)))
+            try: font = ImageFont.truetype("arial.ttf", size)
+            except Exception: font = ImageFont.load_default()
+            ImageDraw.Draw(im).text((int(o.get("x", 20)), int(o.get("y", 20))), str(o.get("content", "")), fill=o.get("color", "white"), font=font)
+        elif op == "convert": ext = {"jpeg": "jpg"}.get(str(o.get("format", "png")).lower(), str(o.get("format", "png")).lower())
+        else: return f"Unknown op '{op}'."
+    if ext in ("jpg", "jpeg"): im = im.convert("RGB")
+    out = _safe("Edited", f"{src.stem}-edited-{int(time.time())}.{ext}")
+    im.save(out)
+    _note(ctx, out)
+    return f"Saved the edited image: {out}"
+
+
+def ffmpeg_path(download=True):
+    try:
+        import imageio_ffmpeg
+        p = imageio_ffmpeg.get_ffmpeg_exe()
+        if p and Path(p).exists(): return p
+    except Exception:
+        pass
+    import shutil
+    w = shutil.which("ffmpeg")
+    if w: return w
+    dest = core.APP_DIR / "ffmpeg.exe"
+    if dest.exists(): return str(dest)
+    if not download or os.name != "nt": return None
+    import io, zipfile
+    r = httpx.get("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip", follow_redirects=True, timeout=600)
+    r.raise_for_status()
+    with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+        name = next(n for n in z.namelist() if n.endswith("bin/ffmpeg.exe"))
+        dest.write_bytes(z.read(name))
+    return str(dest)
+
+
+@tool("edit_video", "files_read", "edit_video(path, operation, options={}) - edit a video with ffmpeg. operation: trim(start,end e.g. 00:00:05), compress(crf=28), resize(height=720), speed(factor 0.5-2), mute, extract_audio, to_gif, convert(format=mp4|webm|mkv|mov), join(paths=[more files]). Saves a new file")
+def edit_video(ctx, path, operation, options=None):
+    ff = ffmpeg_path()
+    if not ff: return "ffmpeg is not available. It needs an internet connection the first time."
+    opt = json.loads(options) if isinstance(options, str) else (options or {})
+    src = Path(path).expanduser()
+    if not src.exists(): return "File not found."
+    op = str(operation).lower()
+    pre, post, ext, extra_in = [], [], ".mp4", []
+    if op == "trim":
+        pre = ["-ss", str(opt.get("start", "0"))] + (["-to", str(opt["end"])] if opt.get("end") else [])
+        post = ["-c:v", "libx264", "-c:a", "aac"]
+    elif op == "compress": post = ["-c:v", "libx264", "-crf", str(opt.get("crf", 28)), "-preset", "medium", "-c:a", "aac", "-b:a", "128k"]
+    elif op == "resize": post = ["-vf", f"scale=-2:{int(opt.get('height', 720))}", "-c:v", "libx264", "-c:a", "aac"]
+    elif op == "speed": post = None
+    elif op == "mute": post = ["-an", "-c:v", "copy"]
+    elif op == "extract_audio": post, ext = ["-vn", "-acodec", "libmp3lame", "-q:a", "2"], ".mp3"
+    elif op == "to_gif": post, ext = ["-vf", "fps=12,scale=480:-1:flags=lanczos", "-loop", "0"], ".gif"
+    elif op == "convert": post, ext = [], "." + str(opt.get("format", "mp4")).lower().lstrip(".")
+    elif op == "join":
+        lst = core.APP_DIR / "join.txt"
+        lst.write_text("".join(f"file '{Path(p).expanduser().as_posix()}'\n" for p in [str(src)] + list(opt.get("paths", []))), encoding="utf-8")
+        pre, src, post = ["-f", "concat", "-safe", "0"], lst, ["-c:v", "libx264", "-c:a", "aac"]
+    else: return "Unknown operation."
+    out = _safe("Videos", f"{Path(path).stem}-{op}-{int(time.time())}{ext}")
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+    def run(post_args):
+        return subprocess.run([ff, "-y", *pre, "-i", str(src), *post_args, str(out)], capture_output=True, text=True, timeout=1800, creationflags=flags)
+
+    if op == "speed":
+        f = max(0.5, min(2.0, float(opt.get("factor", 1.5))))
+        p = run(["-filter_complex", f"[0:v]setpts=PTS/{f}[v];[0:a]atempo={f}[a]", "-map", "[v]", "-map", "[a]"])
+        if p.returncode != 0: p = run(["-vf", f"setpts=PTS/{f}", "-an"])
+    else:
+        p = run(post)
+    if p.returncode != 0 or not out.exists(): return "ffmpeg failed: " + p.stderr[-400:]
+    _note(ctx, out)
+    return f"Saved: {out}"
