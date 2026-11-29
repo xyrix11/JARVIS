@@ -19,6 +19,9 @@ jobs:
           python -m pip install -r backend\requirements.txt pyinstaller
           python -m PyInstaller --noconfirm --onefile --name jarvis-backend --collect-all ddgs --hidden-import keyring.backends.Windows backend\main.py
           copy dist\jarvis-backend.exe src-tauri\bin\
+      - name: Add tunnel helper
+        shell: pwsh
+        run: Invoke-WebRequest -Uri https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe -OutFile src-tauri\bin\cloudflared.exe
       - run: npm install
       - run: npm run tauri build
       - uses: actions/upload-artifact@v4
