@@ -4,6 +4,22 @@ import httpx
 import core
 
 
+_C = None
+
+
+def _client():
+    global _C
+    if _C is None or _C.is_closed:
+        _C = httpx.AsyncClient(timeout=180)
+    return _C
+
+
+class _Keep:
+    """Reuse one HTTPS connection across calls (saves a handshake on every model request)."""
+    async def __aenter__(self): return _client()
+    async def __aexit__(self, *a): return False
+
+
 class ProviderError(Exception):
     pass
 
@@ -63,7 +79,7 @@ async def chat(provider, messages, system="", model=None, max_tokens=4096):
         raise ProviderError(f"{core.PROVIDERS[provider]} is not connected.")
     model = model or core.get_settings()["models"][provider]
     msgs = _norm(messages)
-    async with httpx.AsyncClient(timeout=180) as h:
+    async with _Keep() as h:
         try:
             if provider in COMPAT:
                 def _post(mdl):

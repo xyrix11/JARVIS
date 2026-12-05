@@ -5,6 +5,7 @@ export interface Settings {
   user_title: string; humour: number; primary: string;
   models: Record<string, string>; permissions: Record<string, Perm>;
   wake_word: boolean; speak: boolean; workspace: string; core_notes: string;
+  notify: { enabled: boolean; announce: boolean; forward: boolean; emails: boolean; filter: string };
 }
 export interface ProviderInfo { id: string; name: string; connected: boolean; masked: string; model: string }
 export interface MemoryItem { id: number; text: string; created: number }
@@ -72,13 +73,23 @@ export async function fileBlobUrl(path: string): Promise<string> {
 }
 export const fileText = (path: string) => req<{ text: string }>(`/file/text?path=${encodeURIComponent(path)}`);
 
-export interface WaCfg { twilio_sid: string; sandbox_number: string; owner_number: string; autostart: boolean }
-export interface WaInfo { cfg: WaCfg; has_token: boolean; status: { running: boolean; error: string } }
-export const whatsapp = {
-  get: () => req<WaInfo>("/whatsapp/config"),
-  save: (b: WaCfg & { twilio_token: string }) => req<WaInfo>("/whatsapp/config", "PUT", b),
-  start: () => req<WaInfo["status"]>("/whatsapp/start", "POST"),
-  stop: () => req<WaInfo["status"]>("/whatsapp/stop", "POST"),
+export interface FeedItem { id: number; ts: number; kind: "notification" | "email"; app: string; title: string; body: string }
+export const getFeed = (after: number) => req<{ items: FeedItem[]; last: number; error: string }>(`/feed?after=${after}`);
+export interface TgInfo { cfg: { owner_phone: string; chat_id: number; name: string; autostart: boolean }; has_token: boolean; status: { running: boolean; error: string; bot: string; paired: boolean; name: string } }
+export const telegram = {
+  get: () => req<TgInfo>("/telegram/config"),
+  save: (b: { owner_phone: string; autostart: boolean; token: string }) => req<TgInfo>("/telegram/config", "PUT", b),
+  start: () => req<TgInfo["status"]>("/telegram/start", "POST"),
+  stop: () => req<TgInfo["status"]>("/telegram/stop", "POST"),
+  test: () => req<{ ok: boolean }>("/telegram/test", "POST"),
+  unpair: () => req<TgInfo["status"]>("/telegram/unpair"),
+};
+export interface SceneObj { id: string; shape: string; size: number | number[]; color: string; position: number[]; label?: string; glow?: boolean; opacity?: number; spin?: number; orbit?: { around: string; radius: number; speed: number } }
+export interface Lesson { id: number; title: string; summary: string; steps: { heading: string; text: string }[]; scene: { objects: SceneObj[]; links: string[][] }; quiz: { q: string; options: string[]; answer: number }[] }
+export const lessons = {
+  make: (topic: string, level: string) => req<Lesson>("/learn", "POST", { topic, level }),
+  list: () => req<{ id: number; topic: string }[]>("/lessons"),
+  get: (id: number) => req<Lesson>(`/lessons/${id}`),
 };
 export interface VoiceEvent { id: number; type: string; text?: string }
 export const voice = {

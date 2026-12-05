@@ -13,7 +13,7 @@ PROVIDERS = {"openai": "ChatGPT", "anthropic": "Claude", "google": "Gemini",
 DEFAULT_SETTINGS = {
     "user_title": "Sir",
     "humour": 2,
-    "primary": "anthropic",
+    "primary": "groq",
     "models": {"openai": "gpt-4o", "anthropic": "claude-sonnet-5-5", "google": "gemini-2.5-flash",
                "groq": "openai/gpt-oss-120b", "openrouter": "openrouter/free",
                "mistral": "mistral-small-latest"},
@@ -24,6 +24,8 @@ DEFAULT_SETTINGS = {
     },
     "email": {"user": "", "host": "imap.gmail.com"},
     "core_notes": "",
+    "telegram": {"owner_phone": "", "chat_id": 0, "name": "", "autostart": True},
+    "notify": {"enabled": False, "announce": False, "forward": False, "emails": False, "filter": ""},
     "whatsapp": {"twilio_sid": "", "sandbox_number": "+14155238886", "owner_number": "", "autostart": False},
     "wake_word": True,
     "speak": True,
@@ -36,8 +38,8 @@ def q(sql, args=(), one=False):
     c.row_factory = sqlite3.Row
     try:
         cur = c.execute(sql, args)
-        c.commit()
         rows = [dict(r) for r in cur.fetchall()]
+        c.commit()
         return (rows[0] if rows else None) if one else rows
     finally:
         c.close()
@@ -50,6 +52,7 @@ def init_db():
     create table if not exists tasks(id integer primary key, text text not null, done integer default 0, created real);
     create table if not exists audit(id integer primary key, ts real, tool text, args text, outcome text);
     create table if not exists kv(k text primary key, v text);
+    create table if not exists lessons(id integer primary key, topic text, data text, created real);
     """)
     c.commit(); c.close()
 

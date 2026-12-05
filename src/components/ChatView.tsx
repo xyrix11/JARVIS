@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import ReactMarkdown from "react-markdown";
-import { Check, Loader2, Users, X } from "lucide-react";
+import { Check, Copy, Loader2, Users, X } from "lucide-react";
 import { openExternal } from "../api";
 import { Mode, useApp } from "../store";
 import CommandBar from "./CommandBar";
@@ -46,6 +46,7 @@ export default function ChatView({ mode, suggestions, placeholder, teamToggle = 
                   <div className="status"><span className="pulse" />{m.status}</div>
                 )}
                 {m.files.map((f) => <FileCard key={f.path} f={f} />)}
+                {m.text && !m.error && <button className="copy" title="Copy" onClick={() => navigator.clipboard.writeText(m.text)}><Copy size={13} /></button>}
               </div>
             </div>
           ),

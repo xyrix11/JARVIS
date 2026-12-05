@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
-import brain, core, mailbox, providers, tools, voice as voice_engine, whatsapp
+import brain, core, learn, mailbox, notify, providers, telegram, tools, voice as voice_engine
 
 PORT = int(os.getenv("JARVIS_PORT", 8765))
 TOKEN = os.getenv("JARVIS_TOKEN", "dev-token")
@@ -238,53 +238,92 @@ def voice_speak(r: TextReq): voice_engine.VOICE.speak(r.text); return {"ok": Tru
 def voice_stop_speaking(): voice_engine.VOICE.stop_speaking(); return {"ok": True}
 
 
-# ---- whatsapp ----
-class WaCfg(BaseModel):
-    twilio_sid: str = ""
-    sandbox_number: str = "+14155238886"
-    owner_number: str = ""
-    autostart: bool = False
-    twilio_token: str = ""
+# ---- phone chat (Telegram) ----
+class TgCfg(BaseModel):
+    owner_phone: str = ""
+    autostart: bool = True
+    token: str = ""
 
 
-def _wa_view():
-    return {"cfg": core.get_settings()["whatsapp"], "has_token": bool(core.get_key("twilio_token")), "status": whatsapp.status()}
+def _tg_view():
+    return {"cfg": core.get_settings()["telegram"], "has_token": bool(core.get_key("telegram_token")), "status": telegram.status()}
 
 
-@app.get("/whatsapp/config", dependencies=A)
-def wa_get(): return _wa_view()
+@app.get("/telegram/config", dependencies=A)
+def tg_get(): return _tg_view()
 
 
-@app.put("/whatsapp/config", dependencies=A)
-def wa_put(c: WaCfg):
-    d = c.model_dump()
-    tok = d.pop("twilio_token")
-    if tok.strip(): core.set_key("twilio_token", tok)
-    d["twilio_sid"] = d["twilio_sid"].strip()
-    d["owner_number"], d["sandbox_number"] = whatsapp.norm(d["owner_number"]), whatsapp.norm(d["sandbox_number"])
-    core.save_settings({"whatsapp": d})
-    return _wa_view()
+@app.put("/telegram/config", dependencies=A)
+def tg_put(c: TgCfg):
+    prev = core.get_settings()["telegram"]
+    patch = {"owner_phone": c.owner_phone.strip(), "autostart": c.autostart}
+    if telegram.digits(c.owner_phone) != telegram.digits(prev["owner_phone"]): patch.update(chat_id=0, name="")  # new number: pair again
+    core.save_settings({"telegram": patch})
+    if c.token.strip(): core.set_key("telegram_token", c.token.strip())
+    return _tg_view()
 
 
-@app.post("/whatsapp/start", dependencies=A)
-async def wa_start():
-    try: await whatsapp.start()
+@app.post("/telegram/start", dependencies=A)
+async def tg_start():
+    try: await telegram.start()
     except Exception as e:
-        whatsapp.STATE["error"] = str(e)
+        telegram.STATE["error"] = str(e)
         raise HTTPException(400, str(e))
-    return whatsapp.status()
+    return telegram.status()
 
 
-@app.post("/whatsapp/stop", dependencies=A)
-async def wa_stop(): await whatsapp.stop(); return whatsapp.status()
+@app.post("/telegram/stop", dependencies=A)
+async def tg_stop(): await telegram.stop(); return telegram.status()
+
+
+@app.post("/telegram/test", dependencies=A)
+async def tg_test():
+    if not await telegram.push("JARVIS test message. Your phone is connected."):
+        raise HTTPException(400, "Not connected or not paired yet. Message your bot in Telegram and tap Share my number.")
+    return {"ok": True}
+
+
+@app.get("/telegram/unpair", dependencies=A)
+def tg_unpair(): core.save_settings({"telegram": {"chat_id": 0, "name": ""}}); return telegram.status()
+
+
+# ---- notifications feed, lessons ----
+@app.get("/feed", dependencies=A)
+def feed(after: int = 0):
+    items = [i for i in notify.FEED if i["id"] > after]
+    return {"items": items, "last": max([i["id"] for i in items], default=after), "error": notify.ERR["msg"]}
+
+
+class LessonReq(BaseModel):
+    topic: str
+    level: str = "Beginner"
+
+
+@app.post("/learn", dependencies=A)
+async def learn_make(r: LessonReq):
+    try: return await learn.make_lesson(r.topic.strip()[:200], r.level)
+    except providers.ProviderError as e: raise HTTPException(400, str(e))
+
+
+@app.get("/lessons", dependencies=A)
+def lessons(): return core.q("select id, topic, created from lessons order by id desc limit 30")
+
+
+@app.get("/lessons/{i}", dependencies=A)
+def lesson_get(i: int):
+    row = core.q("select id, data from lessons where id=?", (i,), one=True)
+    if not row: raise HTTPException(404, "Not found")
+    return {**json.loads(row["data"]), "id": row["id"]}
 
 
 @app.on_event("startup")
-async def _wa_autostart():
-    if core.get_settings()["whatsapp"].get("autostart"):
+async def _background():
+    asyncio.create_task(notify.watcher())
+    t = core.get_settings()["telegram"]
+    if t.get("autostart") and core.get_key("telegram_token") and telegram.digits(t["owner_phone"]):
         async def go():
-            try: await whatsapp.start()
-            except Exception as e: whatsapp.STATE["error"] = str(e)
+            try: await telegram.start()
+            except Exception as e: telegram.STATE["error"] = str(e)
         asyncio.create_task(go())
 
 
@@ -318,8 +357,13 @@ async def selfcheck():
     add("Video tools ready (ffmpeg)", tools.ffmpeg_path(download=False), "Optional: it downloads itself the first time you edit a video.")
     em = core.get_settings()["email"]
     add("Email configured", em["user"] and core.get_key("email_pw"), "Optional: add it in Settings.")
-    wa = core.get_settings()["whatsapp"]
-    add("WhatsApp set up", wa["twilio_sid"] and wa["owner_number"] and core.get_key("twilio_token"), "Optional: add it in Settings.")
+    tg = core.get_settings()["telegram"]
+    add("Phone chat (Telegram) paired", core.get_key("telegram_token") and tg["chat_id"], "Optional: Settings, Phone: add your number and bot token, then message the bot.")
+    if os.name == "nt":
+        try:
+            await asyncio.to_thread(notify.read_after, 1 << 60); add("Windows notifications readable", True)
+        except Exception as e:
+            add("Windows notifications readable", False, f"Windows did not allow reading the notification log ({type(e).__name__}). Voice and phone still work.")
     return out
 
 

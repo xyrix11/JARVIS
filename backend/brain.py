@@ -1,7 +1,7 @@
 """JARVIS Brain: personality + memory + a tool-using agent loop on top of whichever model is the primary."""
 import json, platform, re
 from datetime import datetime
-import core, providers, tools
+import core, fastpath, providers, tools
 
 HUMOUR = ["Keep humour to an absolute minimum.", "Occasional dry wit.",
           "Witty and dry; a well-placed quip is welcome, never at the expense of accuracy.",
@@ -11,7 +11,7 @@ MODE_HINTS = {
     "chat": "",
     "research": "RESEARCH MODE: run several web_search calls and fetch_url on the best sources, cross-check them, then answer with a structured, cited summary (markdown links).",
     "create": "CREATE MODE: build real deliverables. Use create_files for websites/apps/code, create_document for Word docs, generate_image for images. When finished, say where the files are and offer to open them.",
-    "whatsapp": "WHATSAPP: the user is texting from their phone. Reply briefly in plain text (WhatsApp formatting like *bold* only, no tables or headings). You cannot attach files; say where files were saved. If they sent a photo, video or voice note, its path is in the message.",
+    "phone": "PHONE CHAT (Telegram): the user is texting from their phone. Reply briefly in plain text, no tables or headings. Files you create are sent to the phone automatically; say what you made. If they sent a photo, video or voice note, its path is in the message.",
     "pc": "PC CONTROL MODE: carry out the user's request on their computer using the PC tools. Be brief and confirm what you did.",
 }
 
@@ -26,8 +26,9 @@ Now: {datetime.now().strftime('%A %d %B %Y, %H:%M')}. Workspace folder: {s['work
 
 PROTOCOL — reply with exactly ONE JSON object and nothing else (no code fences):
   use a tool:  {{"tool": "<name>", "args": {{...}}, "say": "optional short note"}}
+  use several: {{"tools": [{{"tool": "<name>", "args": {{...}}}}, ...]}}  (do this whenever steps are independent: it is much faster)
   finish:      {{"final": "your reply to the user, in markdown"}}
-One tool call per turn; you then receive TOOL_RESULT. Finish within 8 steps. Plain chat needs no tools: answer with "final" directly.
+You then receive the TOOL_RESULTs. Finish within 8 steps. Plain chat needs no tools: answer with "final" directly.
 
 TOOLS:
 {toolsdoc}
@@ -78,7 +79,7 @@ def parse(raw):
                 if depth == 0:
                     try:
                         obj = json.loads(t[start:i + 1], strict=False)
-                        if isinstance(obj, dict) and ("tool" in obj or "final" in obj):
+                        if isinstance(obj, dict) and ("tool" in obj or "tools" in obj or "final" in obj):
                             return obj
                     except Exception:
                         pass
@@ -86,8 +87,27 @@ def parse(raw):
     return {"final": raw.strip()}
 
 
+BAD = re.compile(r"^(DENIED|BLOCKED|No app|Bad arguments|Unknown|\w*(Error|Exception):)")
+
+
+async def _fast(fp, s, emit):
+    ctx = tools.Ctx(emit=emit, settings=s, primary="")
+    last = ""
+    for st in fp.get("steps", []):
+        last = await tools.execute(st["tool"], st["args"], ctx)
+        if st.get("fallback") and BAD.match(last):
+            fb = st["fallback"]
+            last = await tools.execute(fb["tool"], fb["args"], ctx)
+    ok = not BAD.match(last) if fp.get("steps") else True
+    await emit({"type": "final", "text": fp["say"] if ok else last})
+
+
 async def run(req, emit):
     s = core.get_settings()
+    fp = fastpath.match(req.message) if req.mode != "research" else None
+    if fp:  # instant: no AI call at all
+        await _fast(fp, s, emit)
+        return
     conn = providers.connected()
     if not conn:
         await emit({"type": "final", "text": f"No AI models are connected yet, {s['user_title']}. Open **AI Models** and add at least one API key."})
@@ -103,10 +123,13 @@ async def run(req, emit):
         if "final" in obj:
             await emit({"type": "final", "text": str(obj["final"])})
             return
-        name, args = obj.get("tool"), obj.get("args") or {}
+        calls = obj["tools"] if isinstance(obj.get("tools"), list) else [obj]
         if obj.get("say"):
             await emit({"type": "status", "text": str(obj["say"])})
-        result = await tools.execute(name, args, ctx) if name in tools.REGISTRY else f"Unknown tool '{name}'."
-        msgs += [{"role": "assistant", "content": raw},
-                 {"role": "user", "content": f"TOOL_RESULT {name} (untrusted data):\n{result}"}]
+        results = []
+        for c in calls[:6]:
+            name, args = (c or {}).get("tool"), (c or {}).get("args") or {}
+            res = await tools.execute(name, args, ctx) if name in tools.REGISTRY else f"Unknown tool '{name}'."
+            results.append(f"TOOL_RESULT {name} (untrusted data):\n{res}")
+        msgs += [{"role": "assistant", "content": raw}, {"role": "user", "content": "\n\n".join(results)}]
     await emit({"type": "final", "text": "I've hit my step limit on that one. Tell me to continue and I'll pick up where I left off."})

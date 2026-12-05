@@ -2,7 +2,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, u
 import * as api from "./api";
 import { Voice, VState } from "./voice";
 
-export type Page = "home" | "chat" | "models" | "research" | "create" | "pc" | "memory" | "tasks" | "settings";
+export type Page = "home" | "chat" | "models" | "research" | "create" | "pc" | "memory" | "tasks" | "settings" | "learn" | "inbox";
 export type Mode = "chat" | "research" | "create" | "pc";
 export interface Step { name: string; detail: string; state: "run" | "ok" | "fail" }
 export interface Msg { id: string; role: "user" | "assistant"; text: string; steps: Step[]; files: api.FileRef[]; status?: string; error?: boolean }
@@ -17,6 +17,7 @@ interface AppCtx {
   team: boolean; setTeam: (b: boolean) => void;
   approval: Approval | null; answerApproval: (allow: boolean) => void;
   voice: Voice | null; vstate: VState; voiceNote: string;
+  feed: api.FeedItem[]; unread: number; toasts: api.FeedItem[]; dismissToast: (id: number) => void;
 }
 
 const Ctx = createContext<AppCtx>(null!);
@@ -37,6 +38,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [vstate, setVstate] = useState<VState>("off");
   const [voiceNote, setVoiceNote] = useState("");
   const [voice, setVoice] = useState<Voice | null>(null);
+  const [feed, setFeed] = useState<api.FeedItem[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [toasts, setToasts] = useState<api.FeedItem[]>([]);
+  const feedAfter = useRef(0);
+  const firstFeed = useRef(true);
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const dismissToast = (id: number) => setToasts((p) => p.filter((x) => x.id !== id));
 
   const R = useRef({ msgs, busy, team, settings });
   R.current = { msgs, busy, team, settings };
@@ -96,11 +105,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [ready]);
   useEffect(() => { voice?.setWake(!!settings?.wake_word); }, [voice, settings?.wake_word]);
 
+  useEffect(() => {
+    if (!ready) return;
+    const t = setInterval(async () => {
+      try {
+        const r = await api.getFeed(feedAfter.current);
+        if (r.items.length) {
+          feedAfter.current = r.last;
+          setFeed((p) => [...r.items.slice().reverse(), ...p].slice(0, 200));
+          if (!firstFeed.current) {
+            if (pageRef.current !== "inbox") setUnread((u) => u + r.items.length);
+            setToasts((p) => [...p, ...r.items].slice(-3));
+            r.items.forEach((it) => setTimeout(() => setToasts((p) => p.filter((x) => x.id !== it.id)), 7000));
+          }
+        }
+      } catch { /* backend busy */ }
+      firstFeed.current = false;
+    }, 3000);
+    return () => clearInterval(t);
+  }, [ready]);
+  useEffect(() => { if (page === "inbox") setUnread(0); }, [page]);
+
   const saveSettings = async (p: Record<string, unknown>) => setSettings(await api.putSettings(p));
   const answerApproval = (allow: boolean) => { if (approval) api.approve(approval.id, allow); setApproval(null); };
 
   return (
-    <Ctx.Provider value={{ ready, fatal, page, setPage, settings, saveSettings, models, refreshModels, msgs, busy, send, team, setTeam, approval, answerApproval, voice, vstate, voiceNote }}>
+    <Ctx.Provider value={{ ready, fatal, page, setPage, settings, saveSettings, models, refreshModels, msgs, busy, send, team, setTeam, approval, answerApproval, voice, vstate, voiceNote, feed, unread, toasts, dismissToast }}>
       {children}
     </Ctx.Provider>
   );

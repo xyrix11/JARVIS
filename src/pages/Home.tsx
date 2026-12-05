@@ -9,7 +9,7 @@ const Item = ({ label, value, sub }: { label: string; value: string; sub?: strin
 );
 
 export default function Home() {
-  const { settings, setPage, send, busy, vstate, models } = useApp();
+  const { settings, setPage, send, busy, vstate, models, unread } = useApp();
   const [now, setNow] = useState(new Date());
   const [sys, setSys] = useState<{ cpu: number; mem_used: number; mem_total: number } | null>(null);
   const [counts, setCounts] = useState({ tasks: 0, memories: 0 });
@@ -47,7 +47,7 @@ export default function Home() {
       <div className="hud right">
         <Item label="CPU" value={sys ? `${Math.round(sys.cpu)}%` : "…"} />
         <Item label="Memory" value={sys ? `${sys.mem_used} / ${sys.mem_total} GB` : "…"} />
-        <Item label="Open tasks" value={String(counts.tasks)} sub={`${counts.memories} memories stored`} />
+        <Item label="Inbox" value={unread ? `${unread} new` : "All clear"} sub={`${counts.tasks} open tasks · ${counts.memories} memories`} />
       </div>
     </div>
   );
