@@ -75,10 +75,10 @@ export const fileText = (path: string) => req<{ text: string }>(`/file/text?path
 
 export interface FeedItem { id: number; ts: number; kind: "notification" | "email"; app: string; title: string; body: string }
 export const getFeed = (after: number) => req<{ items: FeedItem[]; last: number; error: string }>(`/feed?after=${after}`);
-export interface TgInfo { cfg: { owner_phone: string; chat_id: number; name: string; autostart: boolean }; has_token: boolean; status: { running: boolean; error: string; bot: string; paired: boolean; name: string } }
+export interface TgInfo { cfg: { owner_phone: string; chat_id: number; name: string; autostart: boolean; full_control: boolean }; has_token: boolean; status: { running: boolean; error: string; bot: string; paired: boolean; name: string } }
 export const telegram = {
   get: () => req<TgInfo>("/telegram/config"),
-  save: (b: { owner_phone: string; autostart: boolean; token: string }) => req<TgInfo>("/telegram/config", "PUT", b),
+  save: (b: { owner_phone: string; autostart: boolean; full_control: boolean; token: string }) => req<TgInfo>("/telegram/config", "PUT", b),
   start: () => req<TgInfo["status"]>("/telegram/start", "POST"),
   stop: () => req<TgInfo["status"]>("/telegram/stop", "POST"),
   test: () => req<{ ok: boolean }>("/telegram/test", "POST"),

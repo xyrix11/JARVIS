@@ -14,6 +14,7 @@ class Ctx:
     primary: str
     user_initiated: bool = False
     files: list = field(default_factory=list)
+    trusted: bool = False  # the verified phone with 'full control' switched on
 
 
 REGISTRY: dict = {}
@@ -107,7 +108,7 @@ async def execute(name, args, ctx):
     if name == "run_command" and DANGEROUS.search(str(args.get("command", ""))):
         core.audit(name, args, "blocked (destructive pattern)")
         return "BLOCKED: that command matches a destructive pattern and will not be run."
-    if mode == "ask" and not ctx.user_initiated:
+    if mode == "ask" and not (ctx.user_initiated or ctx.trusted):
         if not await _ask(ctx, name, args, cat):
             core.audit(name, args, "declined by user")
             return "DENIED: the user declined this action."
@@ -388,6 +389,15 @@ def ask_chatgpt(ctx, prompt):
 
 
 # ───────────── power, volume, apps, keyboard & mouse (Windows) ─────────────
+def _dpi():
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.user32.SetProcessDPIAware()  # type: ignore[attr-defined]  # so screenshots and clicks use the same pixels
+        except Exception:
+            pass
+
+
 def _win_only():
     return None if os.name == "nt" else "This only works on Windows."
 
@@ -439,6 +449,7 @@ def media(ctx, action):
 @tool("screenshot", "system", "screenshot() - capture the screen and show it in the chat")
 def screenshot(ctx):
     from PIL import ImageGrab
+    _dpi()
     p = _safe("Screenshots", f"screen-{int(time.time())}.png")
     ImageGrab.grab().save(p)
     _note(ctx, p)
@@ -517,6 +528,7 @@ def type_text(ctx, text):
 def click(ctx, x, y, button="left", double=False):
     if _win_only(): return _win_only()
     import ctypes
+    _dpi()
     u = ctypes.windll.user32  # type: ignore[attr-defined]
     u.SetCursorPos(int(x), int(y))
     down, up = (0x0008, 0x0010) if str(button).lower() == "right" else (0x0002, 0x0004)
@@ -650,3 +662,37 @@ def edit_video(ctx, path, operation, options=None):
     if p.returncode != 0 or not out.exists(): return "ffmpeg failed: " + p.stderr[-400:]
     _note(ctx, out)
     return f"Saved: {out}"
+
+
+@tool("scroll", "input", "scroll(direction, amount=3) - scroll the mouse wheel up or down over the window under the cursor")
+def scroll(ctx, direction, amount=3):
+    if _win_only(): return _win_only()
+    import ctypes
+    u = ctypes.windll.user32  # type: ignore[attr-defined]
+    d = 120 * max(1, min(int(amount), 30))
+    u.mouse_event(0x0800, 0, 0, d if str(direction).lower() == "up" else (-d) & 0xFFFFFFFF, 0)
+    return f"Scrolled {direction}."
+
+
+@tool("drag", "input", "drag(x1, y1, x2, y2) - press the left mouse button at the first point, drag to the second, and release")
+def drag(ctx, x1, y1, x2, y2):
+    if _win_only(): return _win_only()
+    import ctypes
+    _dpi()
+    u = ctypes.windll.user32  # type: ignore[attr-defined]
+    x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
+    u.SetCursorPos(x1, y1)
+    u.mouse_event(0x0002, 0, 0, 0, 0)
+    time.sleep(0.15)
+    for i in range(1, 9):
+        u.SetCursorPos(x1 + (x2 - x1) * i // 8, y1 + (y2 - y1) * i // 8)
+        time.sleep(0.02)
+    u.mouse_event(0x0004, 0, 0, 0, 0)
+    return f"Dragged from {x1},{y1} to {x2},{y2}."
+
+
+@tool("screen_size", "system", "screen_size() - the screen width and height in pixels")
+def screen_size(ctx):
+    import remote
+    w, h = remote.screen_size()
+    return f"{w}x{h}"

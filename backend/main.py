@@ -242,6 +242,7 @@ def voice_stop_speaking(): voice_engine.VOICE.stop_speaking(); return {"ok": Tru
 class TgCfg(BaseModel):
     owner_phone: str = ""
     autostart: bool = True
+    full_control: bool = False
     token: str = ""
 
 
@@ -256,7 +257,7 @@ def tg_get(): return _tg_view()
 @app.put("/telegram/config", dependencies=A)
 def tg_put(c: TgCfg):
     prev = core.get_settings()["telegram"]
-    patch = {"owner_phone": c.owner_phone.strip(), "autostart": c.autostart}
+    patch = {"owner_phone": c.owner_phone.strip(), "autostart": c.autostart, "full_control": c.full_control}
     if telegram.digits(c.owner_phone) != telegram.digits(prev["owner_phone"]): patch.update(chat_id=0, name="")  # new number: pair again
     core.save_settings({"telegram": patch})
     if c.token.strip(): core.set_key("telegram_token", c.token.strip())

@@ -9,7 +9,7 @@ const TABS: [Tab, string][] = [["voice", "Voice"], ["phone", "Phone"], ["notify"
 export default function Settings() {
   const { settings, saveSettings, setPage, voice, voiceNote, vstate } = useApp();
   const [tab, setTab] = useState<Tab>("voice");
-  const [tg, setTg] = useState({ owner_phone: "", autostart: true, token: "" });
+  const [tg, setTg] = useState({ owner_phone: "", autostart: true, full_control: false, token: "" });
   const [tgInfo, setTgInfo] = useState<api.TgInfo | null>(null);
   const [tgNote, setTgNote] = useState("");
   const [em, setEm] = useState({ user: "", host: "imap.gmail.com", password: "" });
@@ -17,11 +17,12 @@ export default function Settings() {
   const [emNote, setEmNote] = useState("");
   const [checks, setChecks] = useState<{ name: string; ok: boolean; hint: string }[] | null>(null);
 
-  const loadTg = () => api.telegram.get().then((i) => { setTgInfo(i); setTg((p) => ({ ...p, owner_phone: i.cfg.owner_phone, autostart: i.cfg.autostart })); }).catch(() => {});
+  // Only the first load fills the form; later refreshes update the status line only, so typing is never overwritten.
+  const loadTg = (first = false) => api.telegram.get().then((i) => { setTgInfo(i); if (first) setTg((p) => ({ ...p, owner_phone: i.cfg.owner_phone, autostart: i.cfg.autostart, full_control: i.cfg.full_control })); }).catch(() => {});
   useEffect(() => {
-    loadTg();
+    loadTg(true);
     api.email.get().then((e) => { setEm({ user: e.user, host: e.host, password: "" }); setHasPw(e.has_password); }).catch(() => {});
-    const t = setInterval(loadTg, 4000);
+    const t = setInterval(() => loadTg(false), 4000);
     return () => clearInterval(t);
   }, []);
   if (!settings) return null;
@@ -63,6 +64,8 @@ export default function Settings() {
           <label>Your phone number<input className="input" value={tg.owner_phone} onChange={(e) => setTg({ ...tg, owner_phone: e.target.value })} placeholder="+919876543210" /></label>
           <label>Bot token {tgInfo?.has_token && <span className="ok small">saved</span>}<input className="input" type="password" value={tg.token} onChange={(e) => setTg({ ...tg, token: e.target.value })} placeholder={tgInfo?.has_token ? "Leave empty to keep" : "123456:ABC…"} /></label>
           <label className="toggle"><input type="checkbox" checked={tg.autostart} onChange={(e) => setTg({ ...tg, autostart: e.target.checked })} /> Connect automatically when JARVIS opens</label>
+          <label className="toggle"><input type="checkbox" checked={tg.full_control} onChange={(e) => setTg({ ...tg, full_control: e.target.checked })} /> Full control from my phone</label>
+          <p className="small dim">Turns on /remote (tap-to-click remote desktop) and lets tasks from your phone run without asking you to approve each one (keyboard, files, shell, power). Anyone who gets into your Telegram account could then control this laptop, so use a Telegram passcode lock. Destructive commands stay blocked, and anything you set to Deny in Permissions stays denied. Save to apply.</p>
           <div className="row">
             <button className="btn" onClick={() => tgAct("Saving", async () => { await api.telegram.save(tg); setTg((p) => ({ ...p, token: "" })); })}>Save</button>
             {st?.running ? <button className="btn ghost" onClick={() => tgAct("Stopping", api.telegram.stop)}>Stop</button> : <button className="btn" onClick={() => tgAct("Starting", api.telegram.start)}>Start</button>}

@@ -24,7 +24,7 @@ DEFAULT_SETTINGS = {
     },
     "email": {"user": "", "host": "imap.gmail.com"},
     "core_notes": "",
-    "telegram": {"owner_phone": "", "chat_id": 0, "name": "", "autostart": True},
+    "telegram": {"owner_phone": "", "chat_id": 0, "name": "", "autostart": True, "full_control": False},
     "notify": {"enabled": False, "announce": False, "forward": False, "emails": False, "filter": ""},
     "whatsapp": {"twilio_sid": "", "sandbox_number": "+14155238886", "owner_number": "", "autostart": False},
     "wake_word": True,

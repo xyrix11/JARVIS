@@ -11,7 +11,7 @@ MODE_HINTS = {
     "chat": "",
     "research": "RESEARCH MODE: run several web_search calls and fetch_url on the best sources, cross-check them, then answer with a structured, cited summary (markdown links).",
     "create": "CREATE MODE: build real deliverables. Use create_files for websites/apps/code, create_document for Word docs, generate_image for images. When finished, say where the files are and offer to open them.",
-    "phone": "PHONE CHAT (Telegram): the user is texting from their phone. Reply briefly in plain text, no tables or headings. Files you create are sent to the phone automatically; say what you made. If they sent a photo, video or voice note, its path is in the message.",
+    "phone": "PHONE CHAT (Telegram): the user is texting from their phone. Reply briefly in plain text, no tables or headings. Files you create are sent to the phone automatically; say what you made. The user can also send /screen (screenshot), /watch (live view) and /remote (tap-to-click remote control). If they sent a photo, video or voice note, its path is in the message.",
     "pc": "PC CONTROL MODE: carry out the user's request on their computer using the PC tools. Be brief and confirm what you did.",
 }
 
@@ -90,8 +90,8 @@ def parse(raw):
 BAD = re.compile(r"^(DENIED|BLOCKED|No app|Bad arguments|Unknown|\w*(Error|Exception):)")
 
 
-async def _fast(fp, s, emit):
-    ctx = tools.Ctx(emit=emit, settings=s, primary="")
+async def _fast(fp, s, emit, trusted=False):
+    ctx = tools.Ctx(emit=emit, settings=s, primary="", trusted=bool(trusted))
     last = ""
     for st in fp.get("steps", []):
         last = await tools.execute(st["tool"], st["args"], ctx)
@@ -106,14 +106,14 @@ async def run(req, emit):
     s = core.get_settings()
     fp = fastpath.match(req.message) if req.mode != "research" else None
     if fp:  # instant: no AI call at all
-        await _fast(fp, s, emit)
+        await _fast(fp, s, emit, getattr(req, "trusted", False))
         return
     conn = providers.connected()
     if not conn:
         await emit({"type": "final", "text": f"No AI models are connected yet, {s['user_title']}. Open **AI Models** and add at least one API key."})
         return
     primary = s["primary"] if s["primary"] in conn else conn[0]
-    ctx = tools.Ctx(emit=emit, settings=s, primary=primary)
+    ctx = tools.Ctx(emit=emit, settings=s, primary=primary, trusted=bool(getattr(req, "trusted", False)))
     system = build_system(s, req.mode, req.team, primary)
     msgs = [{"role": m["role"], "content": m["content"]} for m in req.history[-12:]] + [{"role": "user", "content": req.message}]
     for _ in range(8):
