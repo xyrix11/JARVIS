@@ -4,7 +4,7 @@ export type Perm = "allow" | "ask" | "deny";
 export interface Settings {
   user_title: string; humour: number; primary: string;
   models: Record<string, string>; permissions: Record<string, Perm>;
-  wake_word: boolean; speak: boolean; workspace: string; core_notes: string;
+  wake_word: boolean; speak: boolean; workspace: string; core_notes: string; full_control_chat: boolean;
   notify: { enabled: boolean; announce: boolean; forward: boolean; emails: boolean; filter: string };
 }
 export interface ProviderInfo { id: string; name: string; connected: boolean; masked: string; model: string }

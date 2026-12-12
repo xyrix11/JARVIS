@@ -204,3 +204,6 @@ textarea.input.notes{min-height:150px;resize:vertical;line-height:1.6}
 .opt{display:block;width:100%;text-align:left;margin:4px 0;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer}
 .opt:hover:not(:disabled){border-color:var(--cyan)}.opt.right{border-color:var(--ok);background:rgba(67,227,154,.1)}.opt.wrong{border-color:var(--bad);background:rgba(255,107,122,.1)}
 @media (max-width:1000px){.learn-body{grid-template-columns:1fr}}
+
+.fc-chip{margin-right:auto;margin-left:22px;align-self:center;font-size:10.5px;letter-spacing:.18em;padding:3px 10px;border:1px solid var(--border-strong);border-radius:20px;color:var(--cyan-2);background:var(--cyan-soft)}
+.toggle.fc{display:flex;gap:10px;align-items:center}

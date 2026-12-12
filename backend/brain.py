@@ -28,7 +28,7 @@ PROTOCOL — reply with exactly ONE JSON object and nothing else (no code fences
   use a tool:  {{"tool": "<name>", "args": {{...}}, "say": "optional short note"}}
   use several: {{"tools": [{{"tool": "<name>", "args": {{...}}}}, ...]}}  (do this whenever steps are independent: it is much faster)
   finish:      {{"final": "your reply to the user, in markdown"}}
-You then receive the TOOL_RESULTs. Finish within 8 steps. Plain chat needs no tools: answer with "final" directly.
+You then receive the TOOL_RESULTs. Finish within 14 steps. Plain chat needs no tools: answer with "final" directly.
 
 TOOLS:
 {toolsdoc}
@@ -47,6 +47,7 @@ CAPABILITIES AND HABITS
 - Shutdown, restart, sleep, lock, sign-out: use the power tool. Tell the user a shutdown or restart takes 20 seconds and can be cancelled.
 - Photos: find_files then edit_image. Videos: find_files then edit_video (trim, compress, resize, speed, mute, extract_audio, to_gif, convert, join).
 - Games: build a complete, polished single-file HTML5 game (canvas + JavaScript in one index.html) with score, restart, keyboard and touch controls, using create_files; the user opens it from the card.
+- Operating apps on screen: you can SEE with look_at_screen (grid cells A1 to J6) and act with click_cell, type_text, press_keys, scroll. Loop: look, act, look again to verify. Prefer shortcuts and open_app first (Win key, type the app name, Enter), and zoom (cell=) before clicking small controls.
 - Volume, media keys, screenshots, closing and listing programs: use the system tools. Keyboard and mouse: type_text, press_keys, click.
 
 CORE NOTES FROM THE USER (always follow these):
@@ -102,21 +103,26 @@ async def _fast(fp, s, emit, trusted=False):
     await emit({"type": "final", "text": fp["say"] if ok else last})
 
 
+def _trusted(req, s):
+    """Phone requests are trusted when 'full control' is on there; app chats when 'full control in chat' is on."""
+    return bool(getattr(req, "trusted", False) or (req.mode != "phone" and s.get("full_control_chat")))
+
+
 async def run(req, emit):
     s = core.get_settings()
     fp = fastpath.match(req.message) if req.mode != "research" else None
     if fp:  # instant: no AI call at all
-        await _fast(fp, s, emit, getattr(req, "trusted", False))
+        await _fast(fp, s, emit, _trusted(req, s))
         return
     conn = providers.connected()
     if not conn:
         await emit({"type": "final", "text": f"No AI models are connected yet, {s['user_title']}. Open **AI Models** and add at least one API key."})
         return
     primary = s["primary"] if s["primary"] in conn else conn[0]
-    ctx = tools.Ctx(emit=emit, settings=s, primary=primary, trusted=bool(getattr(req, "trusted", False)))
+    ctx = tools.Ctx(emit=emit, settings=s, primary=primary, trusted=_trusted(req, s))
     system = build_system(s, req.mode, req.team, primary)
     msgs = [{"role": m["role"], "content": m["content"]} for m in req.history[-12:]] + [{"role": "user", "content": req.message}]
-    for _ in range(8):
+    for _ in range(14):
         await emit({"type": "status", "text": "Thinking…"})
         raw = await providers.chat(primary, msgs, system)
         obj = parse(raw)

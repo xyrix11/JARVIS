@@ -1,5 +1,5 @@
 """Thin REST clients for OpenAI, Anthropic and Google Gemini (no SDKs needed)."""
-import re
+import base64, re
 import httpx
 import core
 
@@ -49,6 +49,62 @@ async def _working_model(h, provider, key):
             return p
     usable = [i for i in ids if not SKIP.search(i)]
     return usable[0] if usable else None
+
+
+VISION_DEFAULT = {"openai": "gpt-4o", "groq": "meta-llama/llama-4-scout-17b-16e-instruct", "mistral": "mistral-small-latest", "openrouter": "openrouter/free"}
+VISION_HINT = re.compile(r"llama-4|vision|pixtral|llava|scout|maverick|gemma-3|qwen.*vl|gpt-4o|gemini|claude|mistral-small", re.I)
+
+
+def _vmodel(provider):
+    s = core.get_settings()
+    return s.get("vision_models", {}).get(provider) or VISION_DEFAULT.get(provider) or s["models"][provider]
+
+
+async def _pick_vision(h, provider, key):
+    if provider == "openrouter": return "openrouter/free"
+    try:
+        r = await h.get(COMPAT[provider] + "/models", headers={"Authorization": f"Bearer {key}"})
+        ids = [m["id"] for m in r.json().get("data", [])]
+    except Exception:
+        return None
+    ok = [i for i in ids if VISION_HINT.search(i) and not SKIP.search(i)]
+    for pref in ("llama-4-scout", "llama-4-maverick", "gpt-4o"):
+        for i in ok:
+            if pref in i: return i
+    return ok[0] if ok else None
+
+
+async def see(provider, prompt, jpeg, system="", max_tokens=900):
+    """Ask a vision-capable model about an image (a screenshot)."""
+    key = core.get_key(provider)
+    if not key:
+        raise ProviderError(f"{core.PROVIDERS[provider]} is not connected.")
+    b64, model = base64.b64encode(jpeg).decode(), _vmodel(provider)
+    async with _Keep() as h:
+        try:
+            if provider in COMPAT:
+                def post(mdl):
+                    return h.post(f"{COMPAT[provider]}/chat/completions", headers={"Authorization": f"Bearer {key}"},
+                                  json={"model": mdl, "messages": [{"role": "system", "content": system}, {"role": "user", "content": [
+                                      {"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + b64}}]}]})
+                r = await post(model)
+                if r.status_code in (400, 404) and "model" in r.text.lower():
+                    new = await _pick_vision(h, provider, key)
+                    if new and new != model:
+                        core.save_settings({"vision_models": {provider: new}})
+                        r = await post(new)
+                return _ok(r)["choices"][0]["message"]["content"] or ""
+            if provider == "anthropic":
+                r = await h.post("https://api.anthropic.com/v1/messages", headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
+                                 json={"model": model, "max_tokens": max_tokens, "system": system, "messages": [{"role": "user", "content": [
+                                     {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b64}}, {"type": "text", "text": prompt}]}]})
+                return "".join(b.get("text", "") for b in _ok(r)["content"])
+            r = await h.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", headers={"x-goog-api-key": key},
+                             json={"systemInstruction": {"parts": [{"text": system}]},
+                                   "contents": [{"role": "user", "parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64}}]}]})
+            return "".join(x.get("text", "") for x in _ok(r)["candidates"][0]["content"]["parts"])
+        except httpx.HTTPError as e:
+            raise ProviderError(f"Network error talking to {core.PROVIDERS[provider]}: {e}")
 
 
 def connected():

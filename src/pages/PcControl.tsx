@@ -33,7 +33,7 @@ export default function PcControl() {
     <div className="page">
       <header className="page-head"><h2>PC Control</h2><p>Tell JARVIS what to do by voice or text. Every action follows the permissions on the right.</p></header>
       <div className="split">
-        <ChatView mode="pc" teamToggle={false} placeholder="e.g. Open Spotify, then turn the volume down" suggestions={["Shut down my laptop", "Open Notepad and type hello", "Close Chrome", "How much memory and disk space do I have free?"]} />
+        <ChatView mode="pc" teamToggle={false} placeholder="e.g. Open Spotify, then turn the volume down" suggestions={["Look at my screen and tell me what is open", "Open Notepad and type a shopping list", "Shut down my laptop", "Close Chrome"]} />
         <div className="side">
           <section className="panel">
             <h4>Quick actions</h4>
@@ -52,6 +52,8 @@ export default function PcControl() {
           </section>
           <section className="panel">
             <h4>Permissions</h4>
+            <label className="toggle fc"><input type="checkbox" checked={!!settings?.full_control_chat} onChange={(e) => saveSettings({ full_control_chat: e.target.checked })} /> <b>Full control in chat</b></label>
+            <p className="small dim">JARVIS does what you ask without asking you to approve each action, and can look at your screen and click, type and press keys itself. Anything set to Deny below stays denied, and destructive commands stay blocked.</p>
             {PERMS.map(([k, t, d]) => (
               <div className="perm" key={k}>
                 <span><b>{t}</b><small>{d}</small></span>

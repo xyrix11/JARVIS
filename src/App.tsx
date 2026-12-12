@@ -26,7 +26,7 @@ const PAGES: Record<Page, () => JSX.Element | null> = { home: Home, chat: Chat, 
 const win = () => { try { return getCurrentWindow(); } catch { return null; } };
 
 function Shell() {
-  const { ready, fatal, page, setPage, vstate, busy, models, unread } = useApp();
+  const { ready, fatal, page, setPage, vstate, busy, models, unread, settings } = useApp();
   const Current = PAGES[page];
   const mode = busy ? "thinking" : vstate === "listening" ? "listening" : vstate === "speaking" ? "speaking" : "idle";
   return (
@@ -45,6 +45,7 @@ function Shell() {
       </nav>
       <div className="content">
         <div className="topbar" data-tauri-drag-region>
+          {settings?.full_control_chat && <span className="fc-chip" title="JARVIS acts without asking. Change it in PC Control.">FULL CONTROL</span>}
           <div className="winctl">
             <button onClick={() => win()?.minimize()}><Minus size={16} /></button>
             <button onClick={() => win()?.toggleMaximize()}><Square size={13} /></button>

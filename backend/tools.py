@@ -696,3 +696,42 @@ def screen_size(ctx):
     import remote
     w, h = remote.screen_size()
     return f"{w}x{h}"
+
+
+# ───────────── seeing and operating the screen ─────────────
+@tool("look_at_screen", "system", "look_at_screen(question='', cell='') - take a screenshot with a labelled grid (columns A-J, rows 1-6), show it in the chat, and have a vision AI answer the question and name grid cells. Pass cell such as c3 to zoom into that cell (sub-grid A-D, 1-4). Then act with click_cell, type_text or press_keys, and look again to verify")
+async def look_at_screen(ctx, question="", cell=""):
+    import remote
+    question = question or "Describe what is on the screen, and name the grid cell of each important button, field or window."
+    img = await asyncio.to_thread(remote.grab)
+    if cell:
+        box = remote.cell_box(str(cell).split("-")[0], *img.size)
+        if not box: return "Bad cell. Use a letter A-J and number 1-6, like c3."
+        crop = img.crop(tuple(int(v) for v in box))
+        crop = crop.resize((1280, max(1, round(crop.height * 1280 / crop.width))))
+        shot, legend = remote.with_grid(crop, 4, 4), f"zoomed view of cell {str(cell).upper()}; grid columns A-D, rows 1-4"
+    else:
+        shot, legend = remote.with_grid(img), "grid columns A-J (left to right), rows 1-6 (top to bottom)"
+    jpg = remote.to_jpeg(shot)
+    p = _safe("Screenshots", f"look-{int(time.time())}.jpg")
+    p.write_bytes(jpg)
+    _note(ctx, p)
+    system = (f"You are the eyes of a computer-control agent. The screenshot has a labelled {legend}. Answer concisely and always name the grid "
+              "cell(s) holding the controls the user needs. If something is not visible, say so. Do not guess.")
+    order = [ctx.primary] + [x for x in providers.connected() if x != ctx.primary] if ctx.primary else providers.connected()
+    last = None
+    for prov in order:
+        try:
+            return await providers.see(prov, question, jpg, system)
+        except providers.ProviderError as e:
+            last = e
+    return f"No connected AI could look at the screen ({last}). Connect a vision-capable model (ChatGPT, Claude, Gemini or Groq) in AI Models."
+
+
+@tool("click_cell", "input", "click_cell(cell, button='left', double=false) - click the centre of a grid cell like c3, or a precise sub-cell like c3-b2 (cells come from look_at_screen)")
+def click_cell(ctx, cell, button="left", double=False):
+    import remote
+    W, H = remote.screen_size()
+    pos = remote.cell_center(str(cell), W, H)
+    if not pos: return "Bad cell. Use a letter A-J and a number 1-6, like c3, or c3-b2 for precision."
+    return click(ctx, pos[0], pos[1], button, double)
